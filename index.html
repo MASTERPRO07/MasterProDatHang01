@@ -1,0 +1,552 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="format-detection" content="telephone=no, date=no, address=no, email=no">
+    <title>MASTER PRO - Đặt hàng</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Font Awesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/all.min.css">
+    <style>
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background-color: #f4f6f9;
+            color: #1e293b;
+        }
+        /* Custom subtle scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+        /* Sticky sidebar transition on mobile */
+        .sidebar-transition {
+            transition: transform 0.25s ease-in-out;
+        }
+        /* Active row highlight for Table B */
+        .row-selected {
+            background-color: #eff6ff !important;
+            box-shadow: inset 3px 0 0 #2563eb;
+        }
+        /* Slide-over drawer transitions */
+        .drawer-backdrop {
+            transition: opacity 0.25s ease;
+        }
+        .drawer-panel {
+            transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
+        /* Responsive refinements: preserve the original MasterPro palette */
+        html {
+            scroll-behavior: smooth;
+            -webkit-text-size-adjust: 100%;
+        }
+        body {
+            min-width: 320px;
+            -webkit-tap-highlight-color: transparent;
+            padding-left: env(safe-area-inset-left);
+            padding-right: env(safe-area-inset-right);
+            padding-bottom: env(safe-area-inset-bottom);
+        }
+        button, select, input { touch-action: manipulation; }
+        input, select { max-width: 100%; }
+        .overflow-x-auto {
+            -webkit-overflow-scrolling: touch;
+            overflow-y: hidden;
+            scrollbar-width: thin;
+        }
+        table { font-variant-numeric: tabular-nums; }
+        /* Ngăn iOS Safari tự zoom khi chạm vào ô nhập liệu hoặc select */
+        @supports (-webkit-touch-callout: none) {
+            input, select, textarea { font-size: 16px !important; }
+        }
+        @media (max-width: 639px) {
+            main { padding-bottom: 2rem; }
+            section.bg-white { border-radius: 0.85rem; }
+            #reportInsights > div { min-width: 0; }
+            #reportInsights strong { overflow-wrap: anywhere; }
+            #reportShortageChart .shortage-label { max-width: 58vw; }
+            #tableOBody td, #rBody td { padding-left: .65rem; padding-right: .65rem; }
+            #paginationO button { min-width: 34px; min-height: 34px; }
+            #tabsO, #tabsR { scrollbar-width: none; }
+            #tabsO::-webkit-scrollbar, #tabsR::-webkit-scrollbar { display: none; }
+            #reportInsights + .grid { gap: .65rem; }
+        }
+        @media (min-width: 640px) and (max-width: 1023px) {
+            main { padding: 1.25rem; }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; }
+        }
+
+        /* ===== SỬA LỖI HIỂN THỊ TRÊN iOS / SAFARI ===== */
+        /* 1) 100vh trên iOS tính cả thanh địa chỉ -> đáy sidebar bị che. Dùng dvh. */
+        body.min-h-screen { min-height: 100vh; min-height: 100dvh; }
+        #sidebar {
+            height: 100vh;
+            height: -webkit-fill-available;
+            height: 100dvh;
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
+            overscroll-behavior: contain;
+            padding-top: env(safe-area-inset-top);
+            padding-bottom: env(safe-area-inset-bottom);
+        }
+        /* 2) Thanh trên cùng bị tai thỏ / status bar che (black-translucent + viewport-fit=cover) */
+        #mobileTopBar {
+            padding-top: calc(0.75rem + env(safe-area-inset-top));
+            padding-left: max(1rem, env(safe-area-inset-left));
+            padding-right: max(1rem, env(safe-area-inset-right));
+        }
+        /* 3) iOS không phát sự kiện click cho phần tử không phải nút nếu thiếu cursor:pointer
+              (các dòng bảng dùng data-act + ủy quyền sự kiện trên document) */
+        [data-act] { cursor: pointer; }
+        /* 4) Ô chọn ngày của iOS: bỏ giao diện gốc, tránh tràn khung / cao 0px */
+        input[type="date"] {
+            -webkit-appearance: none;
+            appearance: none;
+            min-height: 1.5em;
+            min-width: 0;
+            flex: 1 1 auto;
+            text-align: right;
+            background-color: transparent;
+            color: inherit;
+            border-radius: 0;
+        }
+        input[type="date"]::-webkit-date-and-time-value { text-align: right; min-height: 1.5em; }
+        input[type="date"]::-webkit-calendar-picker-indicator { margin-left: .25rem; opacity: .6; }
+        select { -webkit-appearance: none; appearance: none; border-radius: 0.5rem; }
+        /* 5) Hộp thoại / ngăn kéo: cuộn mượt, không kéo trang nền */
+        #modalBk { -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding-bottom: calc(.75rem + env(safe-area-inset-bottom)); }
+        /* 6) Bỏ hiệu ứng :hover bị "dính" sau khi chạm trên iOS */
+        @media (hover: none) {
+            .hover\:bg-blue-50\/70:hover, .hover\:bg-slate-100:hover, .hover\:bg-slate-50:hover { background-color: inherit; }
+        }
+        /* 7) Thông báo khi thư viện giao diện không tải được */
+        #uiFallback { display:none; position:fixed; left:0; right:0; top:0; z-index:9999; padding:calc(.75rem + env(safe-area-inset-top)) 1rem .75rem; background:#b91c1c; color:#fff; font:600 13px/1.45 -apple-system,BlinkMacSystemFont,sans-serif; }
+        /* Căn chỉnh thanh thông báo khi dùng trên màn hình có tai thỏ / Home indicator */
+        #toast {
+            bottom: calc(1rem + env(safe-area-inset-bottom));
+        }
+
+    </style>
+</head>
+<body class="min-h-screen flex flex-col lg:flex-row antialiased overflow-x-hidden">
+    <noscript><div style="padding:16px;background:#fef3c7;color:#92400e;font:600 14px -apple-system,sans-serif">Trang này cần JavaScript. Nếu bạn đang xem trước trong Zalo/Messenger/Mail/Tệp, hãy mở bằng Safari hoặc Chrome.</div></noscript>
+    <div id="uiFallback">Không tải được thư viện giao diện (Tailwind). Hãy kiểm tra kết nối mạng rồi tải lại trang, và mở file bằng Safari/Chrome thay vì trình xem trước của ứng dụng.</div>
+
+    <!-- Mobile Top Bar -->
+    <div id="mobileTopBar" class="lg:hidden bg-[#0f172a] text-white px-4 py-3 flex items-center justify-between sticky top-0 z-40 shadow-md">
+        <div class="flex items-center gap-1.5 font-extrabold text-xl tracking-tight">
+            <span>MASTER</span>
+            <span class="bg-red-600 text-white text-xs px-1.5 py-0.5 rounded font-bold tracking-wider">PRO</span>
+        </div>
+        <button id="mobileMenuBtn" class="p-2.5 rounded-lg hover:bg-slate-800 focus:outline-none" aria-label="Mở menu">
+            <i class="fa-solid fa-bars text-lg"></i>
+        </button>
+    </div>
+
+    <!-- Mobile Overlay -->
+    <div id="sidebarOverlay" class="fixed inset-0 bg-black/50 z-40 hidden lg:hidden"></div>
+
+    <!-- 1. SIDEBAR (Left, fixed dark navy/slate blue) -->
+    <aside id="sidebar" class="sidebar-transition fixed lg:sticky top-0 left-0 z-50 h-screen w-64 bg-[#0f172a] text-slate-300 flex flex-col justify-between shrink-0 -translate-x-full lg:translate-x-0 shadow-xl">
+        <div>
+            <!-- Logo -->
+            <div class="h-16 px-6 flex items-center justify-between border-b border-slate-800/80">
+                <div class="flex items-center gap-1.5 font-extrabold text-2xl tracking-tight text-white">
+                    <span>MASTER</span>
+                    <span class="bg-red-600 text-white text-xs px-1.5 py-0.5 rounded font-bold tracking-wider">PRO</span>
+                </div>
+                <button id="closeSidebarBtn" class="lg:hidden text-slate-400 hover:text-white p-1">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+
+            <!-- Navigation Menu -->
+            <nav class="p-3 space-y-1 mt-2">
+                <a href="#" class="flex items-center gap-3 px-4 py-3 rounded-lg bg-slate-800/90 text-white font-medium text-sm shadow-sm border border-slate-700/50 transition">
+                    <i class="fa-solid fa-cart-shopping text-blue-400 w-5 text-center"></i>
+                    <span>Đơn đặt hàng</span>
+                </a>
+            </nav>
+        </div>
+
+        <!-- Bottom User Account Info -->
+        <div class="p-4 border-t border-slate-800/80 bg-slate-900/40 space-y-3">
+            <label class="block text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Vai trò thao tác (demo)
+                <select id="roleSwitcher" class="mt-1 w-full bg-slate-800 text-slate-100 text-xs font-medium border border-slate-700 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-blue-500"><option value="MANAGER">Quản lý</option><option value="STAFF">Nhân viên</option><option value="WAREHOUSE">Thủ kho</option></select>
+            </label>
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-full bg-slate-700 flex items-center justify-center text-white border border-slate-600 shrink-0"><i class="fa-solid fa-user-tie"></i></div>
+                <div class="min-w-0"><p id="roleLabel" class="text-sm font-semibold text-white truncate">Quản lý</p><p class="text-xs text-slate-400 truncate">Nguyễn Văn A</p></div>
+            </div>
+            <button id="btnResetDemo" class="w-full text-left text-[11px] text-slate-400 hover:text-white transition"><i class="fa-solid fa-rotate-left mr-1"></i>Khôi phục dữ liệu mẫu</button>
+        </div>
+    </aside>
+
+    <!-- MAIN CONTENT AREA -->
+    <div class="flex-1 flex flex-col min-w-0 max-w-full">
+        <main class="flex-1 p-3 sm:p-6 lg:p-8 space-y-4 sm:space-y-6 max-w-[1600px] w-full mx-auto">
+
+            <!-- BỘ LỌC + KPI -->
+            <section class="space-y-3 sm:space-y-4">
+                <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-3 sm:p-4">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 xl:flex xl:flex-wrap items-center gap-2.5 sm:gap-3">
+                        <div class="flex items-center justify-between sm:justify-start gap-2 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-sm "><span class="text-slate-500 text-xs whitespace-nowrap">Từ ngày:</span><input type="date" id="dateFrom" value="2026-12-10" class="bg-transparent text-slate-800 font-medium focus:outline-none text-xs sm:text-sm min-w-0"></div>
+                        <i class="fa-solid fa-arrow-right text-slate-400 hidden xl:inline text-xs"></i>
+                        <div class="flex items-center justify-between sm:justify-start gap-2 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-sm "><span class="text-slate-500 text-xs whitespace-nowrap">Đến ngày:</span><input type="date" id="dateTo" value="2026-12-18" class="bg-transparent text-slate-800 font-medium focus:outline-none text-xs sm:text-sm min-w-0"></div>
+                        <div class="flex items-center justify-between sm:justify-start gap-2 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-sm xl:min-w-[170px]"><span class="text-slate-500 text-xs whitespace-nowrap">Kho:</span><select id="warehouseFilter" class="bg-transparent text-slate-800 font-medium focus:outline-none text-xs sm:text-sm w-full cursor-pointer"><option value="ALL">Tất cả kho</option><option>Kho Hà Nội</option><option>Kho TP.HCM</option><option>Kho Đà Nẵng</option></select></div>
+                        <div class="flex items-center justify-between sm:justify-start gap-2 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-sm xl:min-w-[210px]"><span class="text-slate-500 text-xs whitespace-nowrap">Khách hàng:</span><select id="custFilter" class="bg-transparent text-slate-800 font-medium focus:outline-none text-xs sm:text-sm w-full cursor-pointer"></select></div>
+                        <div class="relative sm:col-span-2 xl:flex-1 xl:min-w-[200px]"><i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i><input type="text" id="globalSearch" placeholder="Tìm số phiếu, khách hàng, mã hàng..." class="w-full pl-8 pr-3 py-2 bg-white border border-slate-200 rounded-lg text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500"></div>
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 xl:grid-cols-4 gap-2.5 sm:gap-4">
+                    <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-3 sm:p-5 flex items-center gap-3 sm:gap-4"><div class="w-10 h-10 sm:w-12 sm:h-12 rounded-xl bg-slate-100 border border-slate-200 text-slate-600 flex items-center justify-center text-base sm:text-xl shrink-0"><i class="fa-solid fa-file-invoice"></i></div><div class="min-w-0"><p class="text-[11px] sm:text-xs font-medium text-slate-500 truncate">Tổng phiếu đặt</p><div class="flex items-baseline gap-1 mt-0.5"><span id="kTotal" class="text-lg sm:text-2xl font-extrabold text-slate-900">0</span><span class="text-[10px] sm:text-xs font-semibold text-slate-600">Phiếu</span></div></div></div>
+                    <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-3 sm:p-5 flex items-center gap-3 sm:gap-4"><div class="w-10 h-10 sm:w-12 sm:h-12 rounded-xl bg-amber-50 border border-amber-200 text-amber-600 flex items-center justify-center text-base sm:text-xl shrink-0"><i class="fa-solid fa-hourglass-half"></i></div><div class="min-w-0"><p class="text-[11px] sm:text-xs font-medium text-slate-500 truncate">Chờ duyệt</p><div class="flex items-baseline gap-1 mt-0.5"><span id="kPend" class="text-lg sm:text-2xl font-extrabold text-slate-900">0</span><span class="text-[10px] sm:text-xs font-semibold text-slate-600">Phiếu</span></div></div></div>
+                    <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-3 sm:p-5 flex items-center gap-3 sm:gap-4"><div class="w-10 h-10 sm:w-12 sm:h-12 rounded-xl bg-blue-50 border border-blue-200 text-blue-600 flex items-center justify-center text-base sm:text-xl shrink-0"><i class="fa-solid fa-circle-check"></i></div><div class="min-w-0"><p class="text-[11px] sm:text-xs font-medium text-slate-500 truncate">Đã duyệt</p><div class="flex items-baseline gap-1 mt-0.5"><span id="kAppr" class="text-lg sm:text-2xl font-extrabold text-slate-900">0</span><span class="text-[10px] sm:text-xs font-semibold text-slate-600">Phiếu</span></div></div></div>
+                    <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-3 sm:p-5 flex items-center gap-3 sm:gap-4"><div class="w-10 h-10 sm:w-12 sm:h-12 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-600 flex items-center justify-center text-base sm:text-xl shrink-0"><i class="fa-solid fa-truck-ramp-box"></i></div><div class="min-w-0"><p class="text-[11px] sm:text-xs font-medium text-slate-500 truncate">Đã xuất hàng</p><div class="flex items-baseline gap-1 mt-0.5"><span id="kExp" class="text-lg sm:text-2xl font-extrabold text-slate-900">0</span><span class="text-[10px] sm:text-xs font-semibold text-slate-600">Phiếu</span></div></div></div>
+                </div>
+            </section>
+
+            <!-- DANH SÁCH PHIẾU ĐẶT HÀNG -->
+            <section class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+                <div class="px-3.5 sm:px-6 pt-4 sm:pt-5 pb-3 border-b border-slate-200 space-y-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <h2 class="text-xs sm:text-base font-bold text-slate-800 uppercase tracking-wide flex items-center gap-2"><span class="w-1.5 h-4 sm:h-5 bg-blue-600 rounded-full inline-block shrink-0"></span><span>DANH SÁCH PHIẾU ĐẶT HÀNG</span></h2>
+                        <span class="text-xs text-slate-500 italic hidden sm:inline"><i class="fa-regular fa-hand-pointer mr-1 text-blue-500"></i>Nhấn vào một phiếu để xổ xuống các mặt hàng và thao tác Duyệt / Xuất.</span>
+                    </div>
+                    <div class="flex items-center gap-3 sm:gap-5 overflow-x-auto pb-0.5" id="tabsO"></div>
+                </div>
+                <div class="overflow-x-auto"><table class="w-full text-left border-collapse text-xs whitespace-nowrap">
+                    <thead class="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200"><tr><th class="px-3 py-3 ">Số phiếu</th><th class="px-3 py-3 ">Ngày đặt</th><th class="px-3 py-3 ">Kho</th><th class="px-3 py-3 ">Khách hàng</th><th class="px-3 py-3 ">Nhân viên</th><th class="px-3 py-3 ">Trạng thái phiếu</th><th class="px-3 py-3 ">Xuất hàng</th><th class="px-3 py-3 text-right">Số dòng</th><th class="px-3 py-3 text-right">Tổng SL đặt</th><th class="px-3 py-3 text-right">SL còn phải xuất</th></tr></thead>
+                    <tbody id="tableOBody" class="divide-y divide-slate-100 text-slate-700"></tbody></table></div>
+                <div class="px-3.5 sm:px-6 py-3 bg-slate-50/70 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-2.5 text-xs text-slate-500"><div id="infoO"></div><div id="paginationO" class="flex items-center gap-1 flex-wrap justify-center"></div></div>
+            </section>
+
+            <!-- BÁO CÁO TỔNG HỢP SỐ LƯỢNG ĐẶT HÀNG -->
+            <section class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+                <div class="px-3.5 sm:px-6 pt-4 sm:pt-5 pb-3 border-b border-slate-200 space-y-3">
+                    <h2 class="text-xs sm:text-base font-bold text-slate-800 uppercase tracking-wide flex items-center gap-2"><span class="w-1.5 h-4 sm:h-5 bg-emerald-600 rounded-full inline-block shrink-0"></span><span>BÁO CÁO TỔNG HỢP SỐ LƯỢNG ĐẶT HÀNG</span></h2>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 xl:flex xl:flex-wrap items-center gap-2.5 sm:gap-3">
+                        <div class="flex items-center justify-between sm:justify-start gap-2 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-sm "><span class="text-slate-500 text-xs whitespace-nowrap">Từ ngày:</span><input type="date" id="rFrom" value="2026-12-10" class="bg-transparent text-slate-800 font-medium focus:outline-none text-xs sm:text-sm min-w-0"></div><div class="flex items-center justify-between sm:justify-start gap-2 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-sm "><span class="text-slate-500 text-xs whitespace-nowrap">Đến ngày:</span><input type="date" id="rTo" value="2026-12-18" class="bg-transparent text-slate-800 font-medium focus:outline-none text-xs sm:text-sm min-w-0"></div>
+                        <div class="flex items-center justify-between sm:justify-start gap-2 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-sm xl:min-w-[170px]"><span class="text-slate-500 text-xs whitespace-nowrap">Kho:</span><select id="rWh" class="bg-transparent text-slate-800 font-medium focus:outline-none text-xs sm:text-sm w-full cursor-pointer"><option value="ALL">Tất cả kho</option><option>Kho Hà Nội</option><option>Kho TP.HCM</option><option>Kho Đà Nẵng</option></select></div><div class="flex items-center justify-between sm:justify-start gap-2 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-sm xl:min-w-[210px]"><span class="text-slate-500 text-xs whitespace-nowrap">Khách hàng:</span><select id="rCust" class="bg-transparent text-slate-800 font-medium focus:outline-none text-xs sm:text-sm w-full cursor-pointer"></select></div>
+                        <div class="flex items-center justify-between sm:justify-start gap-2 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-sm "><span class="text-slate-500 text-xs whitespace-nowrap">Trạng thái phiếu:</span><select id="rStatus" class="bg-transparent text-slate-800 font-medium focus:outline-none text-xs sm:text-sm w-full cursor-pointer"><option value="APPROVED">Đã duyệt</option><option value="PENDING">Chờ duyệt</option><option value="ALL">Tất cả (trừ đã hủy)</option></select></div>
+                        <button id="btnReport" class="px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 transition shadow-sm"><i class="fa-solid fa-arrows-rotate"></i><span>Tổng hợp dữ liệu</span></button>
+                        <button id="btnExportAll" class="px-3.5 py-2 bg-white hover:bg-emerald-50 text-emerald-700 border border-emerald-300 rounded-lg text-xs sm:text-sm font-medium flex items-center justify-center gap-1.5 transition shadow-sm"><i class="fa-solid fa-file-excel text-emerald-600"></i><span>Xuất Excel</span></button>
+                        <button id="btnExportShort" class="px-3.5 py-2 bg-white hover:bg-red-50 text-red-700 border border-red-300 rounded-lg text-xs sm:text-sm font-medium flex items-center justify-center gap-1.5 transition shadow-sm"><i class="fa-solid fa-file-excel text-red-600"></i><span>Xuất hàng thiếu</span></button>
+                    </div>
+                    <p id="rSummary" class="text-xs text-slate-500"></p>
+                    <div id="reportInsights" class="grid grid-cols-2 xl:grid-cols-4 gap-2.5 sm:gap-3 pt-1">
+                        <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-3 sm:p-4">
+                            <p class="text-[11px] sm:text-xs text-slate-500 font-medium">Tổng số lượng đặt</p>
+                            <div class="mt-1 flex items-baseline gap-1"><strong id="riOrdered" class="text-lg sm:text-2xl text-slate-900">0</strong><span class="text-[10px] text-slate-500">đơn vị</span></div>
+                            <p class="text-[10px] text-slate-500 mt-1">Theo các phiếu trong bộ lọc</p>
+                        </div>
+                        <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-3 sm:p-4">
+                            <p class="text-[11px] sm:text-xs text-slate-500 font-medium">Đã hoàn tất xuất</p>
+                            <div class="mt-1 flex items-baseline gap-1"><strong id="riIssued" class="text-lg sm:text-2xl text-emerald-700">0</strong><span class="text-[10px] text-slate-500">đơn vị</span></div>
+                            <p id="riRate" class="text-[10px] text-slate-500 mt-1">Tỷ lệ đáp ứng: 0%</p>
+                        </div>
+                        <div class="rounded-xl border border-amber-200 bg-amber-50/50 p-3 sm:p-4">
+                            <p class="text-[11px] sm:text-xs text-amber-700 font-medium">Còn cần xuất</p>
+                            <div class="mt-1 flex items-baseline gap-1"><strong id="riNeed" class="text-lg sm:text-2xl text-amber-700">0</strong><span class="text-[10px] text-slate-500">đơn vị</span></div>
+                            <p id="riCoverage" class="text-[10px] text-slate-500 mt-1">Mức tồn khả dụng: 0</p>
+                        </div>
+                        <div class="rounded-xl border border-red-200 bg-red-50/50 p-3 sm:p-4">
+                            <p class="text-[11px] sm:text-xs text-red-700 font-medium">Mã hàng cần bổ sung</p>
+                            <div class="mt-1 flex items-baseline gap-1"><strong id="riShort" class="text-lg sm:text-2xl text-red-700">0</strong><span class="text-[10px] text-slate-500">mã hàng</span></div>
+                            <p id="riShortQty" class="text-[10px] text-slate-500 mt-1">Tổng thiếu: 0</p>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-1 xl:grid-cols-5 gap-3">
+                        <div class="xl:col-span-3 rounded-xl border border-slate-200 p-3 sm:p-4">
+                            <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                                <div><h3 class="text-xs sm:text-sm font-bold text-slate-800">Ưu tiên bổ sung hàng</h3><p class="text-[10px] sm:text-xs text-slate-500 mt-0.5">Top mặt hàng có số lượng thiếu cao nhất</p></div>
+                                <span id="riTopCount" class="text-[10px] text-slate-500"></span>
+                            </div>
+                            <div id="reportShortageChart" class="space-y-3"></div>
+                        </div>
+                        <div class="xl:col-span-2 rounded-xl border border-slate-200 bg-slate-50/60 p-3 sm:p-4">
+                            <h3 class="text-xs sm:text-sm font-bold text-slate-800 mb-1">Nhận định & đề xuất</h3>
+                            <p class="text-[10px] sm:text-xs text-slate-500 mb-3">Tự động phân tích theo bộ lọc báo cáo</p>
+                            <div id="reportRecommendations" class="space-y-2 text-xs text-slate-700"></div>
+                        </div>
+                    </div>
+                    <div class="flex flex-col sm:flex-row gap-2 sm:items-center sm:justify-between">
+                        <div class="relative flex-1 sm:max-w-xs">
+                            <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+                            <input id="reportSearch" type="search" placeholder="Tìm mã hàng, tên sản phẩm..." class="w-full pl-8 pr-3 py-2 bg-white border border-slate-200 rounded-lg text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500">
+                        </div>
+                        <p id="reportListMeta" class="text-[10px] sm:text-xs text-slate-500"></p>
+                    </div>
+                    <div class="flex items-center gap-3 sm:gap-5 overflow-x-auto pb-0.5" id="tabsR"></div>
+                </div>
+                <div class="overflow-x-auto"><table class="w-full text-left border-collapse text-xs whitespace-nowrap">
+                    <thead class="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200"><tr><th class="px-3 py-3 ">Mã hàng</th><th class="px-3 py-3 ">Tên sản phẩm</th><th class="px-3 py-3 text-center">ĐVT</th><th class="px-3 py-3 text-right">Tổng SL đặt</th><th class="px-3 py-3 text-right">SL đã xuất</th><th class="px-3 py-3 text-right">SL còn cần xuất</th><th class="px-3 py-3 text-right">Tồn thực tế</th><th class="px-3 py-3 text-right">Đã giữ</th><th class="px-3 py-3 text-right">Tồn kho khả dụng</th><th class="px-3 py-3 text-right">SL thiếu cần bổ sung</th><th class="px-3 py-3 text-center">Tình trạng</th></tr></thead>
+                    <tbody id="rBody" class="divide-y divide-slate-100 text-slate-700"></tbody></table></div>
+                <p class="px-3.5 sm:px-6 py-3 bg-slate-50/70 border-t border-slate-200 text-xs text-slate-500">Cộng dồn theo mã hàng. SL thiếu = MAX(0, SL còn cần xuất − tồn kho khả dụng). Tồn khả dụng = tồn thực tế − số lượng đã giữ cho các phiếu đã duyệt ngoài báo cáo. Nhấn vào một mã hàng để xem các phiếu cấu thành.</p>
+            </section>
+        </main>
+    </div>
+
+    <div id="modalRoot"></div>
+
+    <!-- Custom Toast Notification (No alert() used) -->
+    <div id="toast" class="fixed bottom-4 left-4 right-4 sm:left-auto sm:right-5 sm:bottom-5 z-50 hidden bg-slate-900 text-white px-4 py-3 rounded-xl shadow-lg text-xs sm:text-sm font-medium flex items-center justify-center sm:justify-start gap-2.5 border border-slate-700">
+        <i class="fa-solid fa-circle-info text-blue-400"></i>
+        <span id="toastMsg">Thông báo</span>
+    </div>
+
+    <script>
+const $=id=>document.getElementById(id);
+const WHS=['Kho Hà Nội','Kho TP.HCM','Kho Đà Nẵng'], KEY='masterpro_dathang_v2';
+const CAT={"sp00001": {"name": "bia 333 330ml", "unit": "lon", "stock": -9971.0}, "4812SG": {"name": "Thép hộp Sài Gòn 40x80x1.2li", "unit": "KG", "stock": 1310.0}, "51014SG": {"name": "Thép hộp Sài Gòn 50x100x1.4li", "unit": "KG", "stock": 3087.15}, "5025501": {"name": "Thép hộp Sài Gòn 25x50x1.0li", "unit": "KG", "stock": 1810.77}, "4815SG": {"name": "Thép hộp Sài Gòn 30x60x1.2li", "unit": "KG", "stock": 120.0}, "5220SG": {"name": "Thép hộp Sài Gòn 20x40x1.1li", "unit": "KG", "stock": -350.0}, "sp00002": {"name": "Nước ngọt Coca-Cola 330ml", "unit": "lon", "stock": 4500.0}, "sp00003": {"name": "Bia Tiger Bạc 330ml", "unit": "lon", "stock": -1200.0}, "TH001": {"name": "Thép cuộn Hòa Phát Ø6", "unit": "KG", "stock": 8500.0}, "TH002": {"name": "Thép cuộn Hòa Phát Ø8", "unit": "KG", "stock": 420.0}, "TH003": {"name": "Thép hình U100x46x4.5", "unit": "KG", "stock": 2150.0}, "TH004": {"name": "Thép hình V50x50x4", "unit": "KG", "stock": -180.0}, "XM001": {"name": "Xi măng Hà Tiên PCB40", "unit": "bao", "stock": 620.0}, "XM002": {"name": "Xi măng Nghi Sơn PCB40", "unit": "bao", "stock": -95.0}, "ON001": {"name": "Ống nhựa PVC Bình Minh Ø90", "unit": "cây", "stock": 340.0}, "ON002": {"name": "Ống nhựa PVC Bình Minh Ø110", "unit": "cây", "stock": 55.0}, "SN001": {"name": "Sơn nội thất Dulux 18L", "unit": "thùng", "stock": 84.0}, "SN002": {"name": "Sơn chống thấm Kova 20kg", "unit": "thùng", "stock": 12.0}};
+const SEED=[{"id": "2-DHB.CNT.171226.01", "date": "2026-12-17", "time": "09:02", "wh": "Kho Hà Nội", "custCode": "MC036", "custName": "Công ty An Khang", "staff": "NHÂN VIÊN 01", "items": [{"code": "4812SG", "qty": 200.0, "issued": 200.0}, {"code": "51014SG", "qty": 500.0, "issued": 500.0}, {"code": "sp00001", "qty": 100000.0, "issued": 70000.0}], "status": "APPROVED", "reason": "", "log": ["17/12/2026 09:02 – Tạo phiếu (NHÂN VIÊN 01)", "17/12/2026 09:02 – Duyệt bởi Quản lý", "17/12/2026 09:02 – Xuất kho 70700 sản phẩm (Thủ kho)"]}, {"id": "1-DHB.CNT.171226.02", "date": "2026-12-17", "time": "08:59", "wh": "Kho Hà Nội", "custCode": "MC036", "custName": "Công ty An Khang", "staff": "NHÂN VIÊN 01", "items": [{"code": "51014SG", "qty": 2.0, "issued": 0.0}, {"code": "5025501", "qty": 2.0, "issued": 0.0}, {"code": "sp00001", "qty": 3.0, "issued": 0.0}], "status": "PENDING", "reason": "", "log": ["17/12/2026 08:59 – Tạo phiếu (NHÂN VIÊN 01)"]}, {"id": "1-DHB.CNT.171226.03", "date": "2026-12-17", "time": "10:15", "wh": "Kho TP.HCM", "custCode": "MC041", "custName": "Công ty Minh Phát", "staff": "NHÂN VIÊN 02", "items": [{"code": "4815SG", "qty": 1200.0, "issued": 400.0}, {"code": "5220SG", "qty": 850.0, "issued": 150.0}], "status": "APPROVED", "reason": "", "log": ["17/12/2026 10:15 – Tạo phiếu (NHÂN VIÊN 02)", "17/12/2026 10:15 – Duyệt bởi Quản lý", "17/12/2026 10:15 – Xuất kho 550 sản phẩm (Thủ kho)"]}, {"id": "1-DHB.CNT.171226.04", "date": "2026-12-17", "time": "11:30", "wh": "Kho Đà Nẵng", "custCode": "MC012", "custName": "Đại lý Thành Đạt", "staff": "NHÂN VIÊN 03", "items": [{"code": "4812SG", "qty": 150.0, "issued": 150.0}, {"code": "5025501", "qty": 50.0, "issued": 0.0}], "status": "APPROVED", "reason": "", "log": ["17/12/2026 11:30 – Tạo phiếu (NHÂN VIÊN 03)", "17/12/2026 11:30 – Duyệt bởi Quản lý", "17/12/2026 11:30 – Xuất kho 150 sản phẩm (Thủ kho)"]}, {"id": "1-DHB.CNT.161226.05", "date": "2026-12-16", "time": "14:20", "wh": "Kho Hà Nội", "custCode": "MC028", "custName": "Công ty TNHH Xây Dựng Tân Tiến", "staff": "NHÂN VIÊN 01", "items": [{"code": "TH001", "qty": 3000.0, "issued": 2000.0}, {"code": "TH002", "qty": 1500.0, "issued": 600.0}, {"code": "TH003", "qty": 800.0, "issued": 800.0}], "status": "APPROVED", "reason": "", "log": ["16/12/2026 14:20 – Tạo phiếu (NHÂN VIÊN 01)", "16/12/2026 14:20 – Duyệt bởi Quản lý", "16/12/2026 14:20 – Xuất kho 3400 sản phẩm (Thủ kho)"]}, {"id": "1-DHB.CNT.161226.06", "date": "2026-12-16", "time": "16:05", "wh": "Kho TP.HCM", "custCode": "MC055", "custName": "VLXD Hoàng Gia", "staff": "NHÂN VIÊN 02", "items": [{"code": "TH004", "qty": 600.0, "issued": 0.0}, {"code": "XM001", "qty": 200.0, "issued": 200.0}], "status": "APPROVED", "reason": "", "log": ["16/12/2026 16:05 – Tạo phiếu (NHÂN VIÊN 02)", "16/12/2026 16:05 – Duyệt bởi Quản lý", "16/12/2026 16:05 – Xuất kho 200 sản phẩm (Thủ kho)"]}, {"id": "1-DHB.CNT.151226.07", "date": "2026-12-15", "time": "09:45", "wh": "Kho Đà Nẵng", "custCode": "MC019", "custName": "Siêu thị VLXD Phương Nam", "staff": "NHÂN VIÊN 03", "items": [{"code": "XM002", "qty": 400.0, "issued": 250.0}, {"code": "ON001", "qty": 120.0, "issued": 120.0}], "status": "APPROVED", "reason": "", "log": ["15/12/2026 09:45 – Tạo phiếu (NHÂN VIÊN 03)", "15/12/2026 09:45 – Duyệt bởi Quản lý", "15/12/2026 09:45 – Xuất kho 370 sản phẩm (Thủ kho)"]}, {"id": "1-DHB.CNT.151226.08", "date": "2026-12-15", "time": "13:10", "wh": "Kho Hà Nội", "custCode": "MC063", "custName": "Nhà phân phối Bia Miền Đông", "staff": "NHÂN VIÊN 04", "items": [{"code": "sp00002", "qty": 2000.0, "issued": 2000.0}, {"code": "sp00003", "qty": 5000.0, "issued": 3200.0}], "status": "APPROVED", "reason": "", "log": ["15/12/2026 13:10 – Tạo phiếu (NHÂN VIÊN 04)", "15/12/2026 13:10 – Duyệt bởi Quản lý", "15/12/2026 13:10 – Xuất kho 5200 sản phẩm (Thủ kho)"]}, {"id": "1-DHB.CNT.141226.09", "date": "2026-12-14", "time": "08:30", "wh": "Kho TP.HCM", "custCode": "MC072", "custName": "Công ty CP Đầu Tư Nam Việt", "staff": "NHÂN VIÊN 02", "items": [{"code": "ON002", "qty": 200.0, "issued": 80.0}, {"code": "SN001", "qty": 40.0, "issued": 40.0}], "status": "APPROVED", "reason": "", "log": ["14/12/2026 08:30 – Tạo phiếu (NHÂN VIÊN 02)", "14/12/2026 08:30 – Duyệt bởi Quản lý", "14/12/2026 08:30 – Xuất kho 120 sản phẩm (Thủ kho)"]}, {"id": "1-DHB.CNT.141226.10", "date": "2026-12-14", "time": "15:40", "wh": "Kho Đà Nẵng", "custCode": "MC088", "custName": "Đại lý Thành Đạt", "staff": "NHÂN VIÊN 03", "items": [{"code": "SN002", "qty": 60.0, "issued": 0.0}, {"code": "SN001", "qty": 20.0, "issued": 20.0}], "status": "APPROVED", "reason": "", "log": ["14/12/2026 15:40 – Tạo phiếu (NHÂN VIÊN 03)", "14/12/2026 15:40 – Duyệt bởi Quản lý", "14/12/2026 15:40 – Xuất kho 20 sản phẩm (Thủ kho)"]}, {"id": "1-DHB.CNT.131226.11", "date": "2026-12-13", "time": "10:00", "wh": "Kho Hà Nội", "custCode": "MC036", "custName": "Công ty An Khang", "staff": "NHÂN VIÊN 01", "items": [{"code": "TH001", "qty": 1200.0, "issued": 1200.0}, {"code": "TH002", "qty": 400.0, "issued": 250.0}], "status": "APPROVED", "reason": "", "log": ["13/12/2026 10:00 – Tạo phiếu (NHÂN VIÊN 01)", "13/12/2026 10:00 – Duyệt bởi Quản lý", "13/12/2026 10:00 – Xuất kho 1450 sản phẩm (Thủ kho)"]}, {"id": "1-DHB.CNT.121226.12", "date": "2026-12-12", "time": "11:15", "wh": "Kho TP.HCM", "custCode": "MC041", "custName": "Công ty Minh Phát", "staff": "NHÂN VIÊN 02", "items": [{"code": "XM001", "qty": 150.0, "issued": 50.0}, {"code": "ON001", "qty": 60.0, "issued": 60.0}], "status": "APPROVED", "reason": "", "log": ["12/12/2026 11:15 – Tạo phiếu (NHÂN VIÊN 02)", "12/12/2026 11:15 – Duyệt bởi Quản lý", "12/12/2026 11:15 – Xuất kho 110 sản phẩm (Thủ kho)"]}, {"id": "1-DHB.CNT.111226.13", "date": "2026-12-11", "time": "14:50", "wh": "Kho Đà Nẵng", "custCode": "MC012", "custName": "Đại lý Thành Đạt", "staff": "NHÂN VIÊN 03", "items": [{"code": "sp00003", "qty": 1500.0, "issued": 900.0}, {"code": "sp00002", "qty": 800.0, "issued": 800.0}], "status": "APPROVED", "reason": "", "log": ["11/12/2026 14:50 – Tạo phiếu (NHÂN VIÊN 03)", "11/12/2026 14:50 – Duyệt bởi Quản lý", "11/12/2026 14:50 – Xuất kho 1700 sản phẩm (Thủ kho)"]}, {"id": "1-DHB.CNT.181226.14", "date": "2026-12-18", "time": "08:20", "wh": "Kho Hà Nội", "custCode": "MC095", "custName": "Công ty Cơ Khí Đông Á", "staff": "NHÂN VIÊN 04", "items": [{"code": "4815SG", "qty": 300.0, "issued": 0.0}, {"code": "TH003", "qty": 450.0, "issued": 0.0}], "status": "PENDING", "reason": "", "log": ["18/12/2026 08:20 – Tạo phiếu (NHÂN VIÊN 04)"]}];
+const RL={MANAGER:'Quản lý',STAFF:'Nhân viên',WAREHOUSE:'Thủ kho'};
+const f=n=>Number(n||0).toLocaleString('en-US',{maximumFractionDigits:2});
+const fd=d=>d.split('-').reverse().join('/');
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const nowS=()=>new Date().toLocaleString('vi-VN');
+const pill=(t,c)=>`<span class="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${c}">${t}</span>`;
+const ST={PENDING:['Chờ duyệt','bg-amber-50 text-amber-700 border-amber-200'],APPROVED:['Đã duyệt','bg-blue-50 text-blue-700 border-blue-200'],REJECTED:['Từ chối','bg-red-50 text-red-600 border-red-200'],CANCELLED:['Đã hủy','bg-slate-100 text-slate-600 border-slate-200']};
+const XL={WAIT:['Chờ xuất','bg-slate-100 text-slate-600 border-slate-200'],PART:['Xuất 1 phần','bg-amber-50 text-amber-700 border-amber-200'],FULL:['Đã xuất đủ','bg-emerald-50 text-emerald-700 border-emerald-200']};
+const sq=(o,k)=>o.items.reduce((s,i)=>s+(k=='rem'?i.qty-i.issued:i[k]),0);
+const xs=o=>o.status!='APPROVED'?null:sq(o,'issued')==0?'WAIT':sq(o,'rem')==0?'FULL':'PART';
+const stB=o=>pill(...ST[o.status]), xB=o=>xs(o)?pill(...XL[xs(o)]):'<span class="text-slate-300">–</span>';
+const BP='px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs sm:text-sm font-semibold shadow-sm transition disabled:opacity-40 disabled:cursor-not-allowed';
+const BS='px-3.5 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 rounded-lg text-xs sm:text-sm font-medium shadow-sm transition disabled:opacity-40 disabled:cursor-not-allowed';
+const BD='px-3.5 py-2 bg-white hover:bg-red-50 text-red-600 border border-red-300 rounded-lg text-xs sm:text-sm font-medium shadow-sm transition';
+const IN='px-2.5 py-2 bg-white border border-slate-200 rounded-lg text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500';
+const LB='flex flex-col gap-1 text-xs text-slate-500';
+
+/* ---- dữ liệu ---- */
+function seed(){
+  const products=Object.entries(CAT).map(([code,p])=>{const s=Math.max(0,p.stock);return{code,name:p.name,unit:p.unit,stock:{[WHS[0]]:s,[WHS[1]]:Math.round(s/2),[WHS[2]]:Math.round(s/3)}}});
+  return{products,orders:JSON.parse(JSON.stringify(SEED))};
+}
+let D;
+try {
+  const raw = window.localStorage ? localStorage.getItem(KEY) : null;
+  if (raw) D = JSON.parse(raw);
+} catch (e) {
+  D = null;
+}
+if (!D || !D.orders) D = seed();
+const save = () => {
+  try {
+    if (window.localStorage) localStorage.setItem(KEY, JSON.stringify(D));
+  } catch (e) {}
+};
+const prod=c=>D.products.find(p=>p.code==c)||{code:c,name:c,unit:'',stock:{}};
+const role=()=>$('roleSwitcher').value;
+const customers=()=>[...new Map(D.orders.map(o=>[o.custCode,o.custName]))].map(([code,name])=>({code,name})).sort((a,b)=>a.name.localeCompare(b.name));
+const staffs=()=>[...new Set(D.orders.map(o=>o.staff))].sort();
+const S={from:'2026-12-10',to:'2026-12-18',wh:'ALL',cust:'ALL',status:'APPROVED',q:'',tabB:'ALL',short:false,pB:1,tabO:'ALL',pO:1,prod:null,tabA:'ALL',qA:'',pA:1,ord:null};
+let R={sc:[],set:[],rows:[]},busy=false;
+
+function scope(){const q=S.q.trim().toLowerCase();
+  return D.orders.filter(o=>o.date>=S.from&&o.date<=S.to&&(S.wh=='ALL'||o.wh==S.wh)&&(S.cust=='ALL'||o.custCode==S.cust)&&(!q||(o.id+' '+o.custCode+' '+o.custName+' '+o.staff+' '+o.items.map(i=>i.code+' '+prod(i.code).name).join(' ')).toLowerCase().includes(q)))}
+function report(){
+  const sc=D.orders.filter(o=>o.date>=RP.from&&o.date<=RP.to&&(RP.wh=='ALL'||o.wh==RP.wh)&&(RP.cust=='ALL'||o.custCode==RP.cust)),set=sc.filter(o=>RP.status=='ALL'?o.status!='CANCELLED':o.status==RP.status),ids=new Set(set.map(o=>o.id)),m=new Map(),whs=RP.wh=='ALL'?WHS:[RP.wh];
+  set.forEach(o=>o.items.forEach(i=>{let r=m.get(i.code);if(!r){const p=prod(i.code);r={code:i.code,name:p.name,unit:p.unit,ord:0,iss:0,lines:[]};m.set(i.code,r)}r.ord+=i.qty;r.iss+=i.issued;r.lines.push({o,i})}));
+  const rows=[...m.values()].map(r=>{const p=prod(r.code);r.need=r.ord-r.iss;r.stock=whs.reduce((s,w)=>s+(p.stock[w]||0),0);
+    r.held=D.orders.filter(o=>o.status=='APPROVED'&&!ids.has(o.id)&&whs.includes(o.wh)).reduce((s,o)=>s+o.items.filter(i=>i.code==r.code).reduce((a,i)=>a+i.qty-i.issued,0),0);
+    r.avail=Math.max(0,r.stock-r.held);r.short=Math.max(0,r.need-r.avail);return r}).sort((a,b)=>b.short-a.short||a.code.localeCompare(b.code));
+  return{sc,set,rows};
+}
+
+/* ---- tiện ích giao diện ---- */
+function toast(m){$('toastMsg').textContent=m;$('toast').classList.remove('hidden');clearTimeout(window._tt);window._tt=setTimeout(()=>$('toast').classList.add('hidden'),3000)}
+const tabs=(it,cur,act)=>it.map(([v,l,c,ci])=>`<button data-act="${act}" data-v="${v}" class="pb-2 text-xs sm:text-sm whitespace-nowrap shrink-0 border-b-2 transition ${v==cur?'font-semibold text-blue-600 border-blue-600':'font-medium border-transparent '+(ci||'text-slate-500 hover:text-slate-800')}">${l} (${c})</button>`).join('');
+const pbtn=(t,l,p,dis,act)=>`<button ${dis||act?'disabled':''} data-act="pg" data-t="${t}" data-p="${p}" class="min-w-[28px] h-7 px-2 rounded-md text-xs font-medium border transition ${act?'bg-blue-600 text-white border-blue-600 shadow-sm':dis?'bg-white text-slate-300 border-slate-200 cursor-not-allowed':'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'}">${l}</button>`;
+function pager(t,cur,tot){let h=pbtn(t,'<i class="fa-solid fa-chevron-left text-[10px]"></i>',cur-1,cur<=1);for(let p=1;p<=tot;p++){if(p==1||p==tot||Math.abs(p-cur)<=1)h+=pbtn(t,p,p,0,p==cur);else if(Math.abs(p-cur)==2)h+='<span class="px-1 text-slate-400">...</span>'}return h+pbtn(t,'<i class="fa-solid fa-chevron-right text-[10px]"></i>',cur+1,cur>=tot)}
+function paged(list,k,size,t,infoId,pagId,unit){const tot=Math.max(1,Math.ceil(list.length/size));if(S[k]>tot)S[k]=tot;const s=(S[k]-1)*size;
+  $(infoId).textContent=list.length?`Hiển thị ${s+1} - ${Math.min(s+size,list.length)} trên ${list.length} ${unit}`:`Hiển thị 0 trên 0 ${unit}`;$(pagId).innerHTML=pager(t,S[k],tot);return list.slice(s,s+size)}
+const empty=(n,m)=>`<tr><td colspan="${n}" class="px-4 py-10 text-center text-slate-400">${m}</td></tr>`;
+const bar=p=>`<div class="w-24 sm:w-28 h-2 bg-slate-200 rounded-full overflow-hidden shrink-0"><div class="h-full ${p>=100?'bg-emerald-500':p>=50?'bg-amber-500':'bg-red-500'} rounded-full" style="width:${p}%"></div></div>`;
+const shB=r=>r.short>0?pill('Thiếu hàng (-'+f(r.short)+')','bg-red-50 text-red-600 border-red-200'):pill(r.need==0?'Đã xuất đủ':'Đủ hàng','bg-emerald-50 text-emerald-700 border-emerald-200');
+const show=(b,p)=>{$(b).classList.remove('hidden');requestAnimationFrame(()=>{$(b).classList.remove('opacity-0');$(p).classList.remove('translate-x-full')});document.body.classList.add('overflow-hidden')};
+const hide=(b,p)=>{$(b).classList.add('opacity-0');$(p).classList.add('translate-x-full');setTimeout(()=>$(b).classList.add('hidden'),250);if(!S.prod&&!S.ord)document.body.classList.remove('overflow-hidden')};
+
+/* ---- hộp thoại ---- */
+function modal(html,wide){closeModal();const d=document.createElement('div');d.id='modalBk';d.className='fixed inset-0 z-[70] bg-slate-900/50 flex items-start justify-center p-3 overflow-y-auto';
+  d.innerHTML=`<div role="dialog" aria-modal="true" class="bg-white rounded-xl shadow-2xl w-full ${wide?'max-w-3xl':'max-w-md'} mt-[6vh] p-4 sm:p-5">${html}</div>`;$('modalRoot').appendChild(d);const x=d.querySelector('input,select,textarea');x&&x.focus();return d}
+const closeModal=()=>{const d=$('modalBk');d&&d.remove()};
+const mTitle=t=>`<h3 class="text-base font-extrabold text-slate-900 mb-3">${t}</h3>`;
+function confirmBox(msg,fn,label){const d=modal(mTitle('Xác nhận thao tác')+`<p class="text-sm text-slate-600">${msg}</p><div class="flex justify-end gap-2 mt-4"><button class="${BS}" data-x>Hủy</button><button class="${BP}" data-ok>${label||'Xác nhận'}</button></div>`);
+  d.querySelector('[data-x]').onclick=closeModal;d.querySelector('[data-ok]').onclick=()=>{closeModal();fn()}}
+function reasonBox(t,fn){const d=modal(mTitle(t)+`<label class="${LB}">Lý do<textarea id="rsn" rows="3" class="${IN}"></textarea></label><p id="rsnE" class="text-xs text-red-600 mt-1"></p><div class="flex justify-end gap-2 mt-4"><button class="${BS}" data-x>Hủy</button><button class="${BP}" data-ok>Xác nhận</button></div>`);
+  d.querySelector('[data-x]').onclick=closeModal;d.querySelector('[data-ok]').onclick=()=>{const r=$('rsn').value.trim();if(!r)return $('rsnE').textContent='Nhập lý do để tiếp tục.';closeModal();fn(r)}}
+
+/* ---- xuất kho ---- */
+function issueDlg(o){
+  const d=modal(mTitle('Chuyển phiếu xuất – '+esc(o.id))+`<p class="text-xs text-slate-500 mb-3">Kho xuất: ${esc(o.wh)}. Số lượng xuất không vượt phần còn lại hoặc tồn kho tại thời điểm xác nhận.</p>
+   <div class="border border-slate-200 rounded-lg overflow-x-auto"><table class="w-full text-left text-xs whitespace-nowrap"><thead class="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200"><tr><th class="px-3 py-2.5">Mã hàng</th><th class="px-3 py-2.5">Tên sản phẩm</th><th class="px-3 py-2.5 text-right">Còn lại</th><th class="px-3 py-2.5 text-right">Tồn kho</th><th class="px-3 py-2.5 text-right">Xuất lần này</th></tr></thead><tbody class="divide-y divide-slate-100">
+   ${o.items.map((i,k)=>{const st=prod(i.code).stock[o.wh]||0,r=i.qty-i.issued,m=Math.max(0,Math.min(r,st));return `<tr><td class="px-3 py-2 font-medium">${esc(i.code)}</td><td class="px-3 py-2">${esc(prod(i.code).name)}</td><td class="px-3 py-2 text-right">${f(r)}</td><td class="px-3 py-2 text-right ${st<=0?'text-red-600 font-semibold':''}">${f(st)}</td><td class="px-3 py-2 text-right"><input type="number" min="0" step="any" max="${m}" value="${m}" data-k="${k}" class="w-24 text-right ${IN}" ${m==0?'disabled':''}></td></tr>`}).join('')}</tbody></table></div>
+   <p id="iErr" class="text-xs text-red-600 mt-2"></p><div class="flex justify-end gap-2 mt-3"><button class="${BS}" data-x>Hủy</button><button class="${BP}" id="iOk">Xác nhận xuất kho</button></div>`,true);
+  d.querySelector('[data-x]').onclick=closeModal;
+  $('iOk').onclick=()=>{
+    const q=[...d.querySelectorAll('input[data-k]')].map(x=>Number(x.value)||0),tot=q.reduce((a,b)=>a+b,0);
+    if(tot<=0)return $('iErr').textContent='Nhập số lượng xuất lớn hơn 0 cho ít nhất một dòng.';
+    const chk=()=>{for(let k=0;k<q.length;k++){const i=o.items[k];if(q[k]<0||q[k]>i.qty-i.issued)return i.code+': vượt số lượng còn phải xuất.';if(q[k]>(prod(i.code).stock[o.wh]||0))return i.code+': vượt tồn kho ('+f(prod(i.code).stock[o.wh]||0)+').'}return''};
+    const e=chk();if(e)return $('iErr').textContent=e;
+    confirmBox(`Xuất ${f(tot)} sản phẩm từ phiếu ${esc(o.id)}? Tồn kho sẽ được ghi giảm.`,()=>{
+      if(busy||o.status!='APPROVED')return;busy=true;
+      try{const e2=chk();if(e2)return toast('Dữ liệu đã thay đổi: '+e2);
+        o.items.forEach((i,k)=>{if(q[k]>0){i.issued+=q[k];prod(i.code).stock[o.wh]-=q[k]}});
+        o.log.push(`${nowS()} – Xuất kho ${f(tot)} sản phẩm (${RL[role()]}), còn lại ${f(sq(o,'rem'))}`);save();renderAll();toast('Đã xuất kho phiếu '+o.id)}
+      finally{busy=false}},'Xuất kho')};
+}
+
+/* ---- xuất Excel ---- */
+function xl(name,sheets){if(typeof XLSX=='undefined')return toast('Không tải được thư viện Excel. Kiểm tra kết nối mạng.');
+  const wb=XLSX.utils.book_new();sheets.forEach(([n,a])=>XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(a),n));XLSX.writeFile(wb,name);toast('Đã xuất file '+name)}
+const lineRow=(r,{o,i})=>[r.code,r.name,o.id,fd(o.date),o.custName,o.staff,o.wh,ST[o.status][0],i.qty,i.issued,i.qty-i.issued];
+const LH=['Mã hàng','Tên sản phẩm','Số phiếu','Ngày đặt','Khách hàng','Nhân viên','Kho','Trạng thái phiếu','SL đặt','SL đã xuất','SL còn lại'];
+/* ---- hiển thị chính ---- */
+const byId=id=>D.orders.find(x=>x.id==id);
+const OT={ALL:'Tất cả',PENDING:'Chờ duyệt',APPROVED:'Đã duyệt',EXPORTED:'Đã xuất hàng',REJECTED:'Từ chối',CANCELLED:'Đã hủy'};
+const otab=(o,k)=>k=='ALL'||(k=='EXPORTED'?o.status=='APPROVED'&&sq(o,'issued')>0:o.status==k);
+const BX='px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs sm:text-sm font-semibold shadow-sm transition disabled:opacity-40 disabled:cursor-not-allowed';
+S.open=new Set();
+const RP={from:'2026-12-10',to:'2026-12-18',wh:'ALL',cust:'ALL',status:'APPROVED',tab:'ALL',open:new Set()};
+let RPT=null, reportQuery='';
+function fillFilters(){const o='<option value="ALL">Tất cả khách hàng</option>'+customers().map(x=>`<option value="${esc(x.code)}">${esc(x.name)} (${esc(x.code)})</option>`).join('');
+  ['custFilter','rCust'].forEach(id=>$(id).innerHTML=o);$('custFilter').value=S.cust;$('rCust').value=RP.cust}
+function setSt(o,st,msg){
+  if(o.status==='APPROVED'&&st!=='APPROVED')return toast('Phiếu đã duyệt đã khóa chỉnh sửa, không thể thay đổi trạng thái.');
+  o.status=st;if(st!='REJECTED')o.reason='';o.log.push(`${nowS()} – ${msg}`);save();renderAll();toast('Đã cập nhật phiếu '+o.id)
+}
+function renderAll(){
+  const L=scope();
+  $('kTotal').textContent=f(L.length);$('kPend').textContent=f(L.filter(o=>o.status=='PENDING').length);
+  $('kAppr').textContent=f(L.filter(o=>o.status=='APPROVED').length);$('kExp').textContent=f(L.filter(o=>otab(o,'EXPORTED')).length);
+  renderO(L);if(RPT){RPT=report();renderReport()}
+}
+function detail(o){
+  const R_=role(),M=R_=='MANAGER',pen=o.status=='PENDING',appr=o.status=='APPROVED',id=esc(o.id),b=[];
+  b.push(`<button data-act="a_ok" data-id="${id}" class="${BP}" ${pen&&M?'':'disabled'} title="${!pen?'Phiếu đã được xử lý':M?'':'Chỉ Quản lý được duyệt phiếu'}"><i class="fa-solid fa-check mr-1"></i>Duyệt phiếu</button>`);
+  if(M&&pen)b.push(`<button data-act="a_no" data-id="${id}" class="${BD}">Từ chối</button>`);
+  if(M&&(pen||o.status=='REJECTED'))b.push(`<button data-act="a_can" data-id="${id}" class="${BD}">Hủy phiếu</button>`);
+  const canX=appr&&sq(o,'rem')>0&&R_!='STAFF';
+  b.push(`<button data-act="a_iss" data-id="${id}" class="${BX}" ${canX?'':'disabled'} title="${!appr?'Phiếu phải được duyệt trước khi chuyển xuất':sq(o,'rem')==0?'Phiếu đã xuất đủ':R_=='STAFF'?'Chỉ Thủ kho hoặc Quản lý được xuất hàng':''}"><i class="fa-solid fa-truck-ramp-box mr-1"></i>Chuyển phiếu xuất</button>`);
+  const box=(l,v)=>`<div class="bg-white border border-slate-200 rounded-lg px-3 py-2"><p class="text-[11px] text-slate-500">${l}</p><p class="text-sm font-bold text-slate-800 mt-0.5">${v}</p></div>`;
+  return `<div class="space-y-3"><div class="grid grid-cols-2 sm:grid-cols-4 gap-2">${box('Mã khách hàng',esc(o.custCode))}${box('Kho xuất',esc(o.wh))}${box('Nhân viên',esc(o.staff))}${box('Còn phải xuất',f(sq(o,'rem')))}</div>
+   ${appr?`<div class="inline-flex items-center gap-1.5 rounded-lg bg-blue-50 border border-blue-200 text-blue-700 text-xs font-medium px-3 py-1.5"><i class="fa-solid fa-lock text-[11px]"></i><span>Phiếu đã duyệt — đã khóa chỉnh sửa</span></div>`:''}
+   ${o.reason?`<div class="rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs px-3 py-2">Lý do từ chối: ${esc(o.reason)}</div>`:''}
+   <div class="bg-white border border-slate-200 rounded-lg overflow-x-auto"><table class="w-full text-left border-collapse text-xs whitespace-nowrap"><thead class="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200"><tr><th class="px-3 py-2.5">Mã hàng</th><th class="px-3 py-2.5">Tên sản phẩm</th><th class="px-3 py-2.5 text-center">ĐVT</th><th class="px-3 py-2.5 text-right">SL đặt</th><th class="px-3 py-2.5 text-right">Đã xuất</th><th class="px-3 py-2.5 text-right">Còn lại</th><th class="px-3 py-2.5 text-right">Tồn tại kho</th></tr></thead>
+   <tbody class="divide-y divide-slate-100 text-slate-700">${o.items.map(i=>{const p=prod(i.code);return `<tr><td class="px-3 py-2.5 font-medium text-slate-900">${esc(i.code)}</td><td class="px-3 py-2.5">${esc(p.name)}</td><td class="px-3 py-2.5 text-center text-slate-500">${esc(p.unit)}</td><td class="px-3 py-2.5 text-right font-medium">${f(i.qty)}</td><td class="px-3 py-2.5 text-right text-emerald-700 font-medium">${f(i.issued)}</td><td class="px-3 py-2.5 text-right font-medium">${f(i.qty-i.issued)}</td><td class="px-3 py-2.5 text-right">${f(p.stock[o.wh]||0)}</td></tr>`}).join('')}</tbody></table></div>
+   <details class="text-xs text-slate-500"><summary class="cursor-pointer font-semibold text-slate-700">Lịch sử thay đổi (${o.log.length})</summary><ul class="space-y-1 border-l-2 border-slate-200 pl-3 mt-1.5">${o.log.slice().reverse().map(l=>`<li>${esc(l)}</li>`).join('')}</ul></details>
+   <div class="flex flex-wrap gap-2 justify-end">${b.join('')}</div></div>`;
+}
+function renderO(L){
+  $('tabsO').innerHTML=tabs(Object.entries(OT).map(([k,l])=>[k,l,L.filter(o=>otab(o,k)).length]),S.tabO,'tabO');
+  const list=L.filter(o=>otab(o,S.tabO)).sort((a,b)=>(b.date+b.time).localeCompare(a.date+a.time)),items=paged(list,'pO',8,'O','infoO','paginationO','phiếu');
+  $('tableOBody').innerHTML=items.map(o=>{const op=S.open.has(o.id),id=esc(o.id);return `<tr data-act="tog" data-id="${id}" class="group cursor-pointer transition ${op?'bg-blue-50/60 row-selected':'hover:bg-blue-50/70'}">
+   <td class="px-3 py-3 font-bold text-slate-900 group-hover:text-blue-700"><i class="fa-solid fa-chevron-${op?'down':'right'} text-[10px] text-slate-400 mr-2 w-2.5"></i>${id}</td><td class="px-3 py-3 text-slate-500">${fd(o.date)} ${o.time}</td><td class="px-3 py-3 text-slate-600">${esc(o.wh)}</td>
+   <td class="px-3 py-3 font-medium text-slate-800">${esc(o.custName)}</td><td class="px-3 py-3 text-slate-600">${esc(o.staff)}</td><td class="px-3 py-3">${stB(o)}</td><td class="px-3 py-3">${xB(o)}</td>
+   <td class="px-3 py-3 text-right">${o.items.length}</td><td class="px-3 py-3 text-right font-medium">${f(sq(o,'qty'))}</td><td class="px-3 py-3 text-right font-medium">${o.status=='APPROVED'?f(sq(o,'rem')):'–'}</td></tr>`
+   +(op?`<tr class="bg-slate-50/70"><td colspan="10" class="px-4 py-4">${detail(o)}</td></tr>`:'')}).join('')||empty(10,'Không có phiếu nào phù hợp với điều kiện lọc hiện tại.');
+}
+
+/* ---- báo cáo tổng hợp ---- */
+function runReport(t){RPT=report();renderReport();if(t)toast(RPT.rows.length?`Đã tổng hợp ${RPT.rows.length} mã hàng từ ${RPT.set.length} phiếu`:'Không có phiếu phù hợp điều kiện lọc')}
+function renderReport(){
+  const rows=RPT.rows,sh=rows.filter(r=>r.short>0),ok=rows.filter(r=>r.short==0);
+  const sum=k=>rows.reduce((a,r)=>a+(Number(r[k])||0),0);
+  const ordered=sum('ord'),issued=sum('iss'),need=sum('need'),available=sum('avail'),shortQty=sum('short');
+  const rate=ordered>0?Math.min(100,issued/ordered*100):0;
+  $('riOrdered').textContent=f(ordered);$('riIssued').textContent=f(issued);
+  $('riNeed').textContent=f(need);$('riShort').textContent=f(sh.length);
+  $('riRate').textContent=`Tỷ lệ đáp ứng: ${rate.toFixed(1)}%`;
+  $('riCoverage').textContent=`Tồn khả dụng: ${f(available)}`;
+  $('riShortQty').textContent=`Tổng thiếu cần bổ sung: ${f(shortQty)}`;
+  const top=sh.slice().sort((a,b)=>b.short-a.short).slice(0,5),maxShort=top[0]?.short||1;
+  $('riTopCount').textContent=sh.length?`${sh.length} mã đang thiếu`:'Không phát sinh thiếu hàng';
+  $('reportShortageChart').innerHTML=top.length?top.map(r=>`
+    <div class="space-y-1.5">
+      <div class="flex items-center justify-between gap-3 text-[11px]">
+        <span class="shortage-label min-w-0 truncate font-semibold text-slate-700" title="${esc(r.code+' · '+r.name)}">${esc(r.code)} · ${esc(r.name)}</span>
+        <strong class="shrink-0 text-red-600">${f(r.short)} ${esc(r.unit)}</strong>
+      </div>
+      <div class="h-2.5 rounded-full bg-slate-100 overflow-hidden"><div class="h-full rounded-full bg-red-500" style="width:${Math.max(3,r.short/maxShort*100)}%"></div></div>
+    </div>`).join(''):'<p class="text-xs text-emerald-700 bg-emerald-50 rounded-lg p-3"><i class="fa-solid fa-circle-check mr-1"></i>Không có mặt hàng thiếu theo điều kiện báo cáo.</p>';
+  const rec=[];
+  if(sh.length){
+    rec.push(`<div class="flex gap-2 rounded-lg bg-red-50 border border-red-100 p-2.5"><i class="fa-solid fa-triangle-exclamation text-red-600 mt-0.5"></i><div><strong class="text-red-700">Ưu tiên mua/bổ sung ${sh.length} mã hàng</strong><p class="text-slate-600 mt-0.5">Tổng số lượng cần bổ sung: ${f(shortQty)}. Xử lý các mã có mức thiếu cao trước.</p></div></div>`);
+    const critical=sh.filter(r=>r.avail<=0);
+    if(critical.length)rec.push(`<div class="flex gap-2 rounded-lg bg-amber-50 border border-amber-100 p-2.5"><i class="fa-solid fa-box-open text-amber-600 mt-0.5"></i><div><strong class="text-amber-700">${critical.length} mã không còn tồn khả dụng</strong><p class="text-slate-600 mt-0.5">Cần kiểm tra tồn thực tế, lượng hàng đã giữ và kế hoạch nhập bổ sung.</p></div></div>`);
+    const largest=top[0];
+    if(largest)rec.push(`<div class="flex gap-2 rounded-lg bg-slate-50 border border-slate-200 p-2.5"><i class="fa-solid fa-arrow-trend-up text-blue-600 mt-0.5"></i><div><strong class="text-slate-800">Mặt hàng cần ưu tiên</strong><p class="text-slate-600 mt-0.5">${esc(largest.code)} – ${esc(largest.name)}, thiếu ${f(largest.short)} ${esc(largest.unit)}.</p></div></div>`);
+  } else {
+    rec.push(`<div class="flex gap-2 rounded-lg bg-emerald-50 border border-emerald-100 p-2.5"><i class="fa-solid fa-circle-check text-emerald-600 mt-0.5"></i><div><strong class="text-emerald-700">Nguồn hàng đang đáp ứng đủ</strong><p class="text-slate-600 mt-0.5">Chưa ghi nhận mã hàng thiếu. Tiếp tục theo dõi các phiếu còn phải xuất.</p></div></div>`);
+  }
+  rec.push(`<div class="flex gap-2 rounded-lg bg-blue-50 border border-blue-100 p-2.5"><i class="fa-solid fa-chart-pie text-blue-600 mt-0.5"></i><div><strong class="text-blue-700">Tiến độ thực hiện</strong><p class="text-slate-600 mt-0.5">Đã xuất ${rate.toFixed(1)}% tổng lượng đặt; còn ${f(need)} cần xuất.</p></div></div>`);
+  $('reportRecommendations').innerHTML=rec.join('');
+  $('rSummary').textContent=`${fd(RP.from)} – ${fd(RP.to)}: ${RPT.set.length} phiếu, ${rows.length} mã hàng, ${sh.length} mã thiếu hàng`;
+  $('tabsR').innerHTML=tabs([['ALL','Tất cả',rows.length],['SHORT','Thiếu hàng',sh.length,'text-red-600/80 hover:text-red-700'],['OK','Đủ hàng',ok.length,'text-emerald-700/80 hover:text-emerald-800']],RP.tab,'tabR');
+  const baseList=RP.tab=='SHORT'?sh:RP.tab=='OK'?ok:rows;
+  const q=reportQuery.trim().toLowerCase();
+  const list=baseList.filter(r=>!q||(r.code+' '+r.name+' '+r.unit).toLowerCase().includes(q));
+  $('reportListMeta').textContent=`Hiển thị ${list.length}/${baseList.length} mặt hàng`;
+  $('rBody').innerHTML=list.map(r=>{const op=RP.open.has(r.code);return `<tr data-act="rtog" data-id="${esc(r.code)}" class="group cursor-pointer transition ${op?'bg-blue-50/60 row-selected':'hover:bg-blue-50/70'}">
+   <td class="px-3 py-3 font-bold text-slate-900"><i class="fa-solid fa-chevron-${op?'down':'right'} text-[10px] text-slate-400 mr-2 w-2.5"></i>${esc(r.code)}</td><td class="px-3 py-3 font-medium text-slate-800">${esc(r.name)}</td><td class="px-3 py-3 text-center text-slate-500">${esc(r.unit)}</td>
+   <td class="px-3 py-3 text-right font-bold">${f(r.ord)}</td><td class="px-3 py-3 text-right text-slate-700">${f(r.iss)}</td><td class="px-3 py-3 text-right font-medium">${f(r.need)}</td>
+   <td class="px-3 py-3 text-right text-slate-700">${f(r.stock)}</td><td class="px-3 py-3 text-right text-slate-700">${f(r.held)}</td><td class="px-3 py-3 text-right font-semibold">${f(r.avail)}</td>
+   <td class="px-3 py-3 text-right font-bold ${r.short>0?'text-red-600':'text-slate-500'}">${f(r.short)}</td><td class="px-3 py-3 text-center">${shB(r)}</td></tr>`
+   +(op?`<tr class="bg-slate-50/70"><td colspan="11" class="px-4 py-3"><p class="text-xs font-semibold text-slate-700 mb-2">Các phiếu cấu thành ${esc(r.code)}: ${r.lines.map(l=>f(l.i.qty)).join(' + ')} = ${f(r.ord)}</p><div class="bg-white border border-slate-200 rounded-lg overflow-x-auto"><table class="w-full text-left text-xs whitespace-nowrap"><thead class="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200"><tr><th class="px-3 py-2">Số phiếu</th><th class="px-3 py-2">Ngày đặt</th><th class="px-3 py-2">Khách hàng</th><th class="px-3 py-2">Kho</th><th class="px-3 py-2">Trạng thái</th><th class="px-3 py-2 text-right">SL đặt</th><th class="px-3 py-2 text-right">Đã xuất</th></tr></thead><tbody class="divide-y divide-slate-100">${r.lines.map(({o,i})=>`<tr><td class="px-3 py-2 font-medium text-blue-700">${esc(o.id)}</td><td class="px-3 py-2">${fd(o.date)}</td><td class="px-3 py-2">${esc(o.custName)}</td><td class="px-3 py-2">${esc(o.wh)}</td><td class="px-3 py-2">${stB(o)}</td><td class="px-3 py-2 text-right font-medium">${f(i.qty)}</td><td class="px-3 py-2 text-right text-emerald-700">${f(i.issued)}</td></tr>`).join('')}</tbody></table></div></td></tr>`:'')}).join('')||empty(11,'Không có dữ liệu. Chọn khoảng thời gian rồi nhấn “Tổng hợp dữ liệu”.');
+}
+function expReport(onlyShort){if(!RPT)runReport(false);const rows=RPT.rows.filter(r=>!onlyShort||r.short>0);if(!rows.length)return toast(onlyShort?'Không có mặt hàng thiếu trong khoảng đã chọn.':'Không có dữ liệu để xuất.');
+  xl((onlyShort?'Hang_thieu_':'Tong_hop_dat_hang_')+RP.from+'_'+RP.to+'.xlsx',[[onlyShort?'Hàng thiếu':'Tổng hợp',[['Mã hàng','Tên hàng','ĐVT','Tổng SL đặt','SL đã xuất','SL còn cần xuất','Tồn thực tế','Đã giữ','Tồn kho khả dụng','SL thiếu cần bổ sung','Tình trạng']].concat(rows.map(r=>[r.code,r.name,r.unit,r.ord,r.iss,r.need,r.stock,r.held,r.avail,r.short,r.short>0?'Thiếu hàng':'Đủ hàng']))],['Chi tiết phiếu',[LH].concat(...rows.map(r=>r.lines.map(l=>lineRow(r,l))))]])}
+
+/* ---- sự kiện ---- */
+const ACT={
+  tog:d=>{S.open.has(d.id)?S.open.delete(d.id):S.open.add(d.id);renderAll()},
+  rtog:d=>{RP.open.has(d.id)?RP.open.delete(d.id):RP.open.add(d.id);renderReport()},
+  tabO:d=>{S.tabO=d.v;S.pO=1;renderAll()},tabR:d=>{RP.tab=d.v;renderReport()},pg:d=>{S.pO=+d.p;renderAll()},
+  a_ok:d=>{const o=byId(d.id);confirmBox(`Duyệt phiếu ${esc(o.id)}?`,()=>setSt(o,'APPROVED','Duyệt bởi '+RL[role()]))},
+  a_no:d=>{const o=byId(d.id);reasonBox('Từ chối phiếu '+esc(o.id),r=>{o.reason=r;setSt(o,'REJECTED','Từ chối: '+r)})},
+  a_rev:()=>toast('Phiếu đã duyệt đã khóa chỉnh sửa, không thể thu hồi duyệt.'),
+  a_can:d=>{const o=byId(d.id);confirmBox(`Hủy phiếu ${esc(o.id)}? Phiếu đã hủy không còn được tính vào báo cáo.`,()=>setSt(o,'CANCELLED','Hủy phiếu bởi '+RL[role()]),'Hủy phiếu')},
+  a_iss:d=>issueDlg(byId(d.id))
+};
+document.addEventListener('click',e=>{const t=e.target.closest('[data-act]');if(t&&ACT[t.dataset.act])ACT[t.dataset.act](t.dataset)});
+window.addEventListener('DOMContentLoaded',()=>{
+  const sb=$('sidebar'),ov=$('sidebarOverlay'),o=()=>{sb.classList.remove('-translate-x-full');ov.classList.remove('hidden')},c=()=>{sb.classList.add('-translate-x-full');ov.classList.add('hidden')};
+  $('mobileMenuBtn').onclick=o;$('closeSidebarBtn').onclick=c;ov.onclick=c;
+  const flt=(id,k,ev)=>$(id).addEventListener(ev||'change',e=>{S[k]=e.target.value;S.pO=1;renderAll()});
+  flt('dateFrom','from');flt('dateTo','to');flt('warehouseFilter','wh');flt('custFilter','cust');flt('globalSearch','q','input');
+  [['rFrom','from'],['rTo','to'],['rWh','wh'],['rCust','cust'],['rStatus','status']].forEach(([id,k])=>$(id).addEventListener('change',e=>RP[k]=e.target.value));
+  $('btnReport').onclick=()=>runReport(true);$('btnExportAll').onclick=()=>expReport(false);$('btnExportShort').onclick=()=>expReport(true);
+  $('reportSearch').addEventListener('input',e=>{reportQuery=e.target.value;renderReport()});
+  $('btnResetDemo').onclick=()=>confirmBox('Xóa dữ liệu hiện tại và khôi phục dữ liệu mẫu?',()=>{D=seed();save();fillFilters();renderAll();toast('Đã khôi phục dữ liệu mẫu')});
+  $('roleSwitcher').onchange=()=>{$('roleLabel').textContent=RL[role()];renderAll()};
+  document.addEventListener('keydown',e=>{if(e.key=='Escape')closeModal()});
+  fillFilters();RPT=report();renderAll();
+});
+window.addEventListener('load',()=>{
+  if(typeof tailwind==='undefined'){const b=document.getElementById('uiFallback');if(b)b.style.display='block'}
+});
+
+    </script>
+</body>
+</html>
